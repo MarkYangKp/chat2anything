@@ -117,15 +117,16 @@ async def update_user_status(
     success = admin_service.update_user_status(target_username, request.status, self_username)
     if not success:
         # 根据失败原因返回更具体的错误信息
-        user_info = MysqlClient().db.query(UserInfo).filter(UserInfo.username == target_username).first()
-        if not user_info:
-             raise HTTPException(status_code=404, detail="User not found")
-        if target_username == 'admin' and request.status == 'disabled':
-             raise HTTPException(status_code=400, detail="Cannot disable the admin user")
-        if user_info.is_admin and self_username != 'admin':
-             raise HTTPException(status_code=403, detail="Permission denied to modify admin status")
-        if request.status not in ['active', 'disabled']:
-             raise HTTPException(status_code=400, detail="Invalid status value")
+        with MysqlClient() as mysql_client:
+            user_info = mysql_client.db.query(UserInfo).filter(UserInfo.username == target_username).first()
+            if not user_info:
+                 raise HTTPException(status_code=404, detail="User not found")
+            if target_username == 'admin' and request.status == 'disabled':
+                 raise HTTPException(status_code=400, detail="Cannot disable the admin user")
+            if user_info.is_admin and self_username != 'admin':
+                 raise HTTPException(status_code=403, detail="Permission denied to modify admin status")
+            if request.status not in ['active', 'disabled']:
+                 raise HTTPException(status_code=400, detail="Invalid status value")
 
         raise HTTPException(status_code=500, detail="Failed to update user status") # 其他未知错误
 
@@ -190,11 +191,12 @@ async def delete_user(target_username:str, username_s: str = Depends(get_is_admi
         # 根据失败原因返回更具体的错误信息
         if target_username == 'admin':
             raise HTTPException(status_code=403, detail="Cannot delete the admin user")
-        user_info = MysqlClient().db.query(UserInfo).filter(UserInfo.username == target_username).first()
-        if user_info and user_info.is_admin and self_username != 'admin':
-             raise HTTPException(status_code=403, detail="Permission denied to delete another admin")
-        if not user_info:
-             raise HTTPException(status_code=404, detail="User not found")
+        with MysqlClient() as mysql_client:
+            user_info = mysql_client.db.query(UserInfo).filter(UserInfo.username == target_username).first()
+            if user_info and user_info.is_admin and self_username != 'admin':
+                 raise HTTPException(status_code=403, detail="Permission denied to delete another admin")
+            if not user_info:
+                 raise HTTPException(status_code=404, detail="User not found")
 
         raise HTTPException(status_code=400, detail="删除用户失败") # 其他原因
     return ResponseGenral(

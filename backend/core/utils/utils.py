@@ -22,11 +22,8 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 30
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
 
 def generate_unique_filename(original_filename):
-    # 获取文件扩展名
     extension = os.path.splitext(original_filename)[1]
-    # 生成唯一的UUID
     unique_id = uuid.uuid4()
-    # 组合唯一标识符和扩展名
     unique_filename = f"{unique_id}{extension}"
     return unique_filename
 
@@ -42,11 +39,10 @@ async def get_current_user(token: str = Depends(oauth2_scheme)):
     except jwt.PyJWTError:
         raise credentials_exception
 
-    mysql_client = MysqlClient()
-    user = mysql_client.db.query(UserInfo).filter(UserInfo.username == username).first()
-    if user is None:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not Login")
-
+    with MysqlClient() as mysql_client:
+        user = mysql_client.db.query(UserInfo).filter(UserInfo.username == username).first()
+        if user is None:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not Login")
 
     return username
 
@@ -61,51 +57,54 @@ async def get_is_admin(token: str = Depends(oauth2_scheme)):
             raise credentials_exception
     except jwt.PyJWTError:
         raise credentials_exception
-    mysql_client = MysqlClient()
-    user = mysql_client.db.query(UserInfo).filter(UserInfo.username == username).first()
-
-    if user is None:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not admin")
-    if user.is_admin != 1:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not admin")
     
-    return GenericResponse(message="获取成功",code=200,data=[{'is_admin':user.is_admin,'username':user.username}])
+    with MysqlClient() as mysql_client:
+        user = mysql_client.db.query(UserInfo).filter(UserInfo.username == username).first()
+
+        if user is None:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not admin")
+        if user.is_admin != 1:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not admin")
+        
+        return GenericResponse(message="获取成功",code=200,data=[{'is_admin':user.is_admin,'username':user.username}])
 
 
 def GetDeafultLLM_Chat()->LLMProviderConfig:
-    db_client = MysqlClient()
-    llm_config = db_client.db.query(LLMProviderConfig).filter(LLMProviderConfig.is_default_chat == True).first()
+    with MysqlClient() as db_client:
+        llm_config = db_client.db.query(LLMProviderConfig).filter(LLMProviderConfig.is_default_chat == True).first()
 
-    if llm_config is  None:
-        return
-    
-    return llm_config
+        if llm_config is  None:
+            return
+        
+        db_client.db.expunge(llm_config)
+        return llm_config
 
 def GetDeafultLLM_Splitter()->LLMProviderConfig:
-    db_client = MysqlClient()
-    llm_config = db_client.db.query(LLMProviderConfig).filter(LLMProviderConfig.is_default_splitter == True).first()
+    with MysqlClient() as db_client:
+        llm_config = db_client.db.query(LLMProviderConfig).filter(LLMProviderConfig.is_default_splitter == True).first()
 
-    if llm_config is  None:
-        return
-    
-    return llm_config
+        if llm_config is  None:
+            return
+        
+        db_client.db.expunge(llm_config)
+        return llm_config
 
 def GetDefaultEmbedding()->EmbeddingModelConfig:
-    db_client = MysqlClient()
+    with MysqlClient() as db_client:
+        embedding_config = db_client.db.query(EmbeddingModelConfig).filter(EmbeddingModelConfig.is_default == True).first()
 
-    embedding_config = db_client.db.query(EmbeddingModelConfig).filter(EmbeddingModelConfig.is_default == True).first()
+        if embedding_config is  None:
+            return
 
-    if embedding_config is  None:
-        return
-
-    return embedding_config   
+        db_client.db.expunge(embedding_config)
+        return embedding_config   
 
 def GetDefaultReRank()->ReRankModelConfig:
-    db_client = MysqlClient()
+    with MysqlClient() as db_client:
+        rerank_config = db_client.db.query(ReRankModelConfig).filter(ReRankModelConfig.is_default == True).first()
 
-    rerank_config = db_client.db.query(ReRankModelConfig).filter(ReRankModelConfig.is_default == True).first()
+        if rerank_config is  None:
+            return
 
-    if rerank_config is  None:
-        return
-
-    return rerank_config   
+        db_client.db.expunge(rerank_config)
+        return rerank_config   

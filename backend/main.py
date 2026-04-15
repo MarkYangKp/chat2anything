@@ -49,6 +49,12 @@ async def setup_routes():
     
     app.include_router(router, prefix="/v1/api/mark", tags=["mark"])
 
+@app.on_event("shutdown")
+async def shutdown_event():
+    from api.knowledgebase import shutdown_executor
+    shutdown_executor()
+    print("ThreadPoolExecutor 已关闭")
+
 if __name__ == "__main__":
     config = uvicorn.Config("main:app", host="0.0.0.0", port=9988, reload=True)
     server = uvicorn.Server(config)
