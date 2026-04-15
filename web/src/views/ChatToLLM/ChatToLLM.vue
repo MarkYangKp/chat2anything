@@ -162,6 +162,10 @@ async function sendMessage() {
 
     if (!response.ok) throw new Error('网络错误，无法发送消息');
 
+    if (!response.body) {
+      throw new Error('响应体为空，无法读取数据流');
+    }
+
     const reader = response.body.getReader();
     const decoder = new TextDecoder('utf-8');
     let resultText = '';
@@ -196,73 +200,104 @@ function scrollToBottom() {
 }
 
 async function getConversionsList() {
-  const baseURL = import.meta.env.VITE_APP_BASE_URL;
-  const data = await getRequest<any>(baseURL + '/v1/api/mark/chat/chat-message/mark');
-  conversionsList.value = data.data.reverse();
+  try {
+    const baseURL = import.meta.env.VITE_APP_BASE_URL;
+    const data = await getRequest<any>(baseURL + '/v1/api/mark/chat/chat-message/mark');
+    conversionsList.value = data.data.reverse();
 
-  if (conversionsList.value.length > 0) {
-    const latestConversationId = conversionsList.value[0].conversation_id;
-    handleItemClick(latestConversationId);
+    if (conversionsList.value.length > 0) {
+      const latestConversationId = conversionsList.value[0].conversation_id;
+      handleItemClick(latestConversationId);
+    }
+  } catch (error: any) {
+    console.error('获取会话列表失败:', error);
+    ElMessage.error(error.message || '获取会话列表失败');
   }
 }
 async function reGetConversionsList() {
-  const baseURL = import.meta.env.VITE_APP_BASE_URL;
-  const data = await getRequest<any>(baseURL + '/v1/api/mark/chat/chat-message/ai');
-  conversionsList.value = data.data.reverse();
+  try {
+    const baseURL = import.meta.env.VITE_APP_BASE_URL;
+    const data = await getRequest<any>(baseURL + '/v1/api/mark/chat/chat-message/ai');
+    conversionsList.value = data.data.reverse();
+  } catch (error: any) {
+    console.error('重新获取会话列表失败:', error);
+    ElMessage.error(error.message || '重新获取会话列表失败');
+  }
 }
 async function handleItemClick(conversation_id: string) {
-  currentConversationId.value = conversation_id;
-  const baseURL = import.meta.env.VITE_APP_BASE_URL;
-  // 加载当前对话的历史消息
-  const data = await getRequest<any>(baseURL+'/v1/api/mark/chat/chat-history/' + conversation_id);
-  conversionMessage.value = data.data;
+  try {
+    currentConversationId.value = conversation_id;
+    const baseURL = import.meta.env.VITE_APP_BASE_URL;
+    // 加载当前对话的历史消息
+    const data = await getRequest<any>(baseURL+'/v1/api/mark/chat/chat-history/' + conversation_id);
+    conversionMessage.value = data.data;
 
-  // 设置为当前对话关联的知识库 ID
-  let dataLength = data.data.length;
-  choosedKnowledgeBaseId.value = data.data[dataLength - 1]?.current_knowledge_baseid || '';
+    // 设置为当前对话关联的知识库 ID
+    let dataLength = data.data.length;
+    choosedKnowledgeBaseId.value = data.data[dataLength - 1]?.current_knowledge_baseid || '';
 
-  scrollToBottom();
+    scrollToBottom();
+  } catch (error: any) {
+    console.error('加载对话历史失败:', error);
+    ElMessage.error(error.message || '加载对话历史失败');
+  }
 }
 
 async function getKnowledgeBaseList() {
-  const baseURL = import.meta.env.VITE_APP_BASE_URL;
-  const data = await getRequest<any>(baseURL+'/v1/api/mark/chat/knowledge_base');
-  knowledgebaseList.value = data.data;
+  try {
+    const baseURL = import.meta.env.VITE_APP_BASE_URL;
+    const data = await getRequest<any>(baseURL+'/v1/api/mark/chat/knowledge_base');
+    knowledgebaseList.value = data.data;
+  } catch (error: any) {
+    console.error('获取知识库列表失败:', error);
+    ElMessage.error(error.message || '获取知识库列表失败');
+  }
 }
 
 async function switchKnowledgeBase(knowledgeBaseId: string) {
-  choosedKnowledgeBaseId.value = knowledgeBaseId;
-  if (!currentConversationId.value) return;
-  const baseURL = import.meta.env.VITE_APP_BASE_URL;
-  const response: any = await postRequest<any>(baseURL+'/v1/api/mark/chat/knowledge_base', {
-    "user_id": "mark",
-    "conversation_id": currentConversationId.value.toString(),
-    "knowledge_base_id": knowledgeBaseId
-  });
+  try {
+    choosedKnowledgeBaseId.value = knowledgeBaseId;
+    if (!currentConversationId.value) return;
+    const baseURL = import.meta.env.VITE_APP_BASE_URL;
+    const response: any = await postRequest<any>(baseURL+'/v1/api/mark/chat/knowledge_base', {
+      "user_id": "mark",
+      "conversation_id": currentConversationId.value.toString(),
+      "knowledge_base_id": knowledgeBaseId
+    });
 
-  if (response.code === 200) {
-    ElMessage.info('切换知识库成功！');
-    // await handleItemClick(currentConversationId.value);
+    if (response.code === 200) {
+      ElMessage.info('切换知识库成功！');
+      // await handleItemClick(currentConversationId.value);
+    }
+  } catch (error: any) {
+    console.error('切换知识库失败:', error);
+    ElMessage.error(error.message || '切换知识库失败');
   }
 }
 
 async function createConversation() {
-  const knowledge_base_id = knowledgebaseList.value[0]?.id || '';
-  const user_id = "mark";
-  const baseURL = import.meta.env.VITE_APP_BASE_URL;
-  const data = await postRequest<any>(baseURL+'/v1/api/mark/chat/create-conversation', {
-    "knowledge_base_id": knowledge_base_id,
-    "username": user_id
-  });
-  
-  // 设置当前对话ID
-  currentConversationId.value = data.data.conversation_id;
-  
-  // 更新对话列表并选中新创建的对话
-  await getConversionsList();
-  await handleItemClick(data.data.conversation_id);
-  
-  return data.data.conversation_id;
+  try {
+    const knowledge_base_id = knowledgebaseList.value[0]?.id || '';
+    const user_id = "mark";
+    const baseURL = import.meta.env.VITE_APP_BASE_URL;
+    const data = await postRequest<any>(baseURL+'/v1/api/mark/chat/create-conversation', {
+      "knowledge_base_id": knowledge_base_id,
+      "username": user_id
+    });
+    
+    // 设置当前对话ID
+    currentConversationId.value = data.data.conversation_id;
+    
+    // 更新对话列表并选中新创建的对话
+    await getConversionsList();
+    await handleItemClick(data.data.conversation_id);
+    
+    return data.data.conversation_id;
+  } catch (error: any) {
+    console.error('创建对话失败:', error);
+    ElMessage.error(error.message || '创建对话失败');
+    throw error;
+  }
 }
 
 function updateConversationTitle(conversationId: string, newTitle: string) {

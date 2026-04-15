@@ -73,10 +73,11 @@ export default defineComponent({
                 } else {
                     ElMessage.error('删除失败');
                 }
-            } catch (error) {
+            } catch (error: any) {
                 // 判断是否是取消操作
                 if (error !== 'cancel') {
-                    ElMessage.error('删除失败');
+                    console.error('删除对话失败:', error);
+                    ElMessage.error(error.message || '删除失败');
                 }
             }
         },
@@ -91,21 +92,26 @@ export default defineComponent({
             }).catch(() => null);
             
             if (newName && newName.value) {
-                const baseURL = import.meta.env.VITE_APP_BASE_URL;
-                const response: any = await postRequest(baseURL+'/v1/api/mark/chat/conversation-rename/', {
-                    conversation_id: this.conversation_id.toString(),
-                    new_name: newName.value.trim(),
-                    user_id: 'mark',
-                });
-                if (response.code === 200) {
-                    ElMessage.success({
-                        message: '重命名成功',
-                        duration: 2000,
-                        showClose: true
+                try {
+                    const baseURL = import.meta.env.VITE_APP_BASE_URL;
+                    const response: any = await postRequest(baseURL+'/v1/api/mark/chat/conversation-rename/', {
+                        conversation_id: this.conversation_id.toString(),
+                        new_name: newName.value.trim(),
+                        user_id: 'mark',
                     });
-                    this.$emit('updateTitle', response.data.conversation_name);
-                } else {
-                    ElMessage.error('重命名失败');
+                    if (response.code === 200) {
+                        ElMessage.success({
+                            message: '重命名成功',
+                            duration: 2000,
+                            showClose: true
+                        });
+                        this.$emit('updateTitle', response.data.conversation_name);
+                    } else {
+                        ElMessage.error('重命名失败');
+                    }
+                } catch (error: any) {
+                    console.error('重命名对话失败:', error);
+                    ElMessage.error(error.message || '重命名失败');
                 }
             }
         },
