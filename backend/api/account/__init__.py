@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 import hashlib
 import jwt
 import datetime
+import secrets
 from passlib.context import CryptContext
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from config.config_info import settings
@@ -50,8 +51,8 @@ def set_token_cookie(response: Response, token: str, expires_minutes: int):
         key=COOKIE_NAME,
         value=token,
         httponly=True,
-        secure=False,
-        samesite="lax",
+        secure=True,
+        samesite="strict",
         expires=expires,
         path="/"
     )
@@ -133,7 +134,7 @@ def signup(signupRequest: SignUpAdminRequest, response: Response):
         username = signupRequest.username
         password = signupRequest.password
         admin_key = signupRequest.admin_key
-        if admin_key != ADMIN_KEY:
+        if not secrets.compare_digest(admin_key, ADMIN_KEY):
             raise HTTPException(status_code=400, detail="Invalid admin key")
         
         user = mysql_client.db.query(UserInfo).filter(UserInfo.username == username).first()
