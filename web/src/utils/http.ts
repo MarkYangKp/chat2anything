@@ -1,134 +1,186 @@
 // http.ts
 
-// 添加token相关的工具函数
-export const saveToken = (token: string) => {
-    localStorage.setItem('token', token);
-};
+const MAX_RETRIES = 3;
+const INITIAL_RETRY_DELAY = 1000;
+const RETRYABLE_STATUS_CODES = [408, 429, 500, 502, 503, 504];
 
-export const getToken = () => {
-    return localStorage.getItem('token');
-};
+function isRetryableError(error: any): boolean {
+    if (error.name === 'AbortError') {
+        return false;
+    }
+    if (error.message && (
+        error.message.includes('NetworkError') ||
+        error.message.includes('Failed to fetch') ||
+        error.message.includes('network') ||
+        error.message.includes('timeout')
+    )) {
+        return true;
+    }
+    if (error.status && RETRYABLE_STATUS_CODES.includes(error.status)) {
+        return true;
+    }
+    return false;
+}
 
-export const removeToken = () => {
-    localStorage.removeItem('token');
-};
+function delay(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
 
-// 新增：获取认证请求头
-const getAuthHeaders = (customHeaders?: any) => {
-    const token = getToken();
-    const defaultHeaders = {
-        'Authorization': token ? `Bearer ${token}` : '',
-        // 'Content-Type': 'application/json'
-    };
-    return customHeaders ? { ...defaultHeaders, ...customHeaders } : defaultHeaders;
-};
+export function getAuthHeaders(): Record<string, string> {
+    const headers: Record<string, string> = {};
+    const token = localStorage.getItem('access_token');
+    if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+    }
+    return headers;
+}
+
+async function executeWithRetry<T>(
+    operation: () => Promise<T>,
+    maxRetries: number = MAX_RETRIES,
+    initialDelay: number = INITIAL_RETRY_DELAY
+): Promise<T> {
+    let lastError: any;
+    
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+            return await operation();
+        } catch (error: any) {
+            lastError = error;
+            
+            if (attempt === maxRetries) {
+                break;
+            }
+            
+            if (!isRetryableError(error)) {
+                throw error;
+            }
+            
+            const delayMs = initialDelay * Math.pow(2, attempt);
+            const jitter = Math.random() * 0.1 * delayMs;
+            const waitTime = delayMs + jitter;
+            
+            console.warn(`Request failed, retrying in ${waitTime.toFixed(0)}ms (attempt ${attempt + 1}/${maxRetries})`);
+            await delay(waitTime);
+        }
+    }
+    
+    throw lastError;
+}
 
 export async function getRequest<T>(url: string): Promise<T | undefined> {
-    try {
-        const headers = getAuthHeaders();
-        const response = await fetch(url, {
-            method: 'GET',
-            headers
-        });
+    return executeWithRetry(async () => {
+        try {
+            const authHeaders = getAuthHeaders();
+            const response = await fetch(url, {
+                method: 'GET',
+                credentials: 'include',
+                headers: authHeaders
+            });
 
-        if (!response.ok) {
-            if (response.status === 401) {
-                removeToken(); // token无效时清除
+            if (!response.ok) {
+                const error: any = new Error(`GET request failed: ${response.statusText}`);
+                error.status = response.status;
+                throw error;
             }
-            throw new Error(`GET request failed: ${response.statusText}`);
-        }
 
-        return await response.json() as T; // assuming the response is JSON
-    } catch (error) {
-        console.error('GET request error:', error);
-        return undefined;
-    }
+            return await response.json() as T;
+        } catch (error) {
+            console.error('GET request error:', error);
+            throw error;
+        }
+    }).catch(() => undefined);
 }
 
 export async function postRequest<T>(url: string, body: any, customHeaders?: any): Promise<T | undefined> {
-    try {
-        const isFormData = body instanceof FormData;
-        const headers = isFormData 
-            ? { ...getAuthHeaders(customHeaders) }
-            : {...getAuthHeaders(customHeaders),'Content-Type': 'application/json'};
+    return executeWithRetry(async () => {
+        try {
+            const isFormData = body instanceof FormData;
+            const authHeaders = getAuthHeaders();
+            const headers = isFormData 
+                ? { ...customHeaders, ...authHeaders }
+                : { ...customHeaders, ...authHeaders, 'Content-Type': 'application/json' };
 
-        const response = await fetch(url, {
-            method: 'POST',
-            headers,
-            body: isFormData ? body : JSON.stringify(body),
-        });
+            const response = await fetch(url, {
+                method: 'POST',
+                headers,
+                credentials: 'include',
+                body: isFormData ? body : JSON.stringify(body),
+            });
 
-        if (!response.ok) {
-            if (response.status === 401) {
-                removeToken();
+            if (!response.ok) {
+                const error: any = new Error(`POST request failed: ${response.statusText}`);
+                error.status = response.status;
+                throw error;
             }
-            throw new Error(`POST request failed: ${response.statusText}`);
-        }
 
-        return await response.json() as T;
-    } catch (error) {
-        console.error('POST request error:', error);
-        return undefined;
-    }
+            return await response.json() as T;
+        } catch (error) {
+            console.error('POST request error:', error);
+            throw error;
+        }
+    }).catch(() => undefined);
 }
 
 export async function putRequest<T>(url: string, body: any, customHeaders?: any): Promise<T | undefined> {
-    try {
-        const isFormData = body instanceof FormData;
-        const headers = isFormData 
-            ? { ...getAuthHeaders(customHeaders) }
-            : {...getAuthHeaders(customHeaders),'Content-Type': 'application/json'};
-        const response = await fetch(url, {
-            method: 'PUT',
-            headers,
-            body: isFormData ? body : JSON.stringify(body),
-        });
+    return executeWithRetry(async () => {
+        try {
+            const isFormData = body instanceof FormData;
+            const authHeaders = getAuthHeaders();
+            const headers = isFormData 
+                ? { ...customHeaders, ...authHeaders }
+                : { ...customHeaders, ...authHeaders, 'Content-Type': 'application/json' };
+            const response = await fetch(url, {
+                method: 'PUT',
+                headers,
+                credentials: 'include',
+                body: isFormData ? body : JSON.stringify(body),
+            });
 
-        if (!response.ok) {
-            if (response.status === 401) {
-                removeToken();
+            if (!response.ok) {
+                const error: any = new Error(`PUT request failed: ${response.statusText}`);
+                error.status = response.status;
+                throw error;
             }
-            throw new Error(`PUT request failed: ${response.statusText}`);
-        }
 
-        // 确保响应体为 JSON 格式再解析
-        const contentType = response.headers.get("content-type");
-        if (contentType && contentType.includes("application/json")) {
-            return await response.json() as T;
-        }
+            const contentType = response.headers.get("content-type");
+            if (contentType && contentType.includes("application/json")) {
+                return await response.json() as T;
+            }
 
-        // 如果不是 JSON 格式，返回空
-        return undefined;
-    } catch (error) {
-        console.error('PUT request error:', error);
-        return undefined;
-    }
+            return undefined;
+        } catch (error) {
+            console.error('PUT request error:', error);
+            throw error;
+        }
+    }).catch(() => undefined);
 }
 
 export async function deleteRequest<T>(url: string): Promise<T | undefined> {
-    try {
-        const headers = getAuthHeaders();
-        const response = await fetch(url, {
-            method: 'DELETE',
-            headers
-        });
+    return executeWithRetry(async () => {
+        try {
+            const authHeaders = getAuthHeaders();
+            const response = await fetch(url, {
+                method: 'DELETE',
+                credentials: 'include',
+                headers: authHeaders
+            });
 
-        if (!response.ok) {
-            if (response.status === 401) {
-                removeToken();
+            if (!response.ok) {
+                const error: any = new Error(`DELETE request failed: ${response.statusText}`);
+                error.status = response.status;
+                throw error;
             }
-            throw new Error(`DELETE request failed: ${response.statusText}`);
-        }
 
-        console.log('Resource deleted successfully');
-        return await response.json() as T;
-    } catch (error) {
-        console.error('DELETE request error:', error);
-        return undefined;
-    }
+            console.log('Resource deleted successfully');
+            return await response.json() as T;
+        } catch (error) {
+            console.error('DELETE request error:', error);
+            throw error;
+        }
+    }).catch(() => undefined);
 }
 
-// 添加登录方法
 export async function login(username: string, password: string) {
     try {
         const baseURL = import.meta.env.VITE_APP_BASE_URL || 'http://127.0.0.1:9988';
@@ -137,6 +189,7 @@ export async function login(username: string, password: string) {
             headers: {
                 'Content-Type': 'application/json',
             },
+            credentials: 'include',
             body: JSON.stringify({ username, password })
         });
 
@@ -145,8 +198,10 @@ export async function login(username: string, password: string) {
         }
 
         const result = await response.json();
-        if (result.code === 200 && result.data.access_token) {
-            saveToken(result.data.access_token);
+        if (result.code === 200) {
+            if (result.data?.access_token) {
+                localStorage.setItem('access_token', result.data.access_token);
+            }
             return result;
         }
         
@@ -157,7 +212,6 @@ export async function login(username: string, password: string) {
     }
 }
 
-// 添加注册方法
 export async function signup(username: string, password: string) {
     try {
         const baseURL = import.meta.env.VITE_APP_BASE_URL || 'http://127.0.0.1:9988';
@@ -166,6 +220,7 @@ export async function signup(username: string, password: string) {
             headers: {
                 'Content-Type': 'application/json',
             },
+            credentials: 'include',
             body: JSON.stringify({ username, password })
         });
 
@@ -174,8 +229,10 @@ export async function signup(username: string, password: string) {
         }
 
         const result = await response.json();
-        if (result.code === 200 && result.data.access_token) {
-            saveToken(result.data.access_token);
+        if (result.code === 200) {
+            if (result.data?.access_token) {
+                localStorage.setItem('access_token', result.data.access_token);
+            }
             return result;
         }
         
@@ -186,7 +243,6 @@ export async function signup(username: string, password: string) {
     }
 }
 
-// 添加管理员注册方法
 export async function signupAdmin(username: string, password: string, adminKey: string) {
     try {
         const baseURL = import.meta.env.VITE_APP_BASE_URL || 'http://127.0.0.1:9988';
@@ -195,6 +251,7 @@ export async function signupAdmin(username: string, password: string, adminKey: 
             headers: {
                 'Content-Type': 'application/json',
             },
+            credentials: 'include',
             body: JSON.stringify({ username, password, admin_key: adminKey })
         });
 
@@ -204,8 +261,10 @@ export async function signupAdmin(username: string, password: string, adminKey: 
         }
 
         const result = await response.json();
-        if (result.code === 200 && result.data.access_token) {
-            saveToken(result.data.access_token);
+        if (result.code === 200) {
+            if (result.data?.access_token) {
+                localStorage.setItem('access_token', result.data.access_token);
+            }
             return result;
         }
         

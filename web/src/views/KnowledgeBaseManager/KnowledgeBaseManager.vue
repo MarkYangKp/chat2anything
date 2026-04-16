@@ -61,7 +61,7 @@
                         </div>
                     </template>
                     
-                    <el-table :data="filteredFiles" style="width: 100%" class="file-table" height="calc(100vh - 260px)">
+                    <el-table :data="filteredFiles" style="width: 100%" class="file-table" height="calc(100vh - 260px)" v-loading="isFetchingFiles || isInitialLoading">
                         <el-table-column type="index" label="#" width="50" align="center"></el-table-column>
                         <el-table-column prop="name" label="文件名" min-width="250" sortable>
                             <template #default="scope">
@@ -100,7 +100,7 @@
 
             <!-- Settings View -->
             <div v-else class="content-wrapper settings-view">
-                 <el-card shadow="never" class="content-card settings-card">
+                 <el-card shadow="never" class="content-card settings-card" v-loading="isFetchingConfig || isInitialLoading">
                     <template #header>
                         <div class="card-header">
                             <span>知识库设置</span>
@@ -159,8 +159,8 @@
             </el-form>
             <template #footer>
                 <span class="dialog-footer">
-                    <el-button @click="renameDialogVisible = false">取消</el-button>
-                    <el-button type="primary" @click="confirmRename">确定</el-button>
+                    <el-button @click="renameDialogVisible = false" :disabled="isRenaming">取消</el-button>
+                    <el-button type="primary" @click="confirmRename" :loading="isRenaming">确定</el-button>
                 </span>
             </template>
         </el-dialog>
@@ -236,6 +236,12 @@ export default defineComponent({
         const isAdmin = ref(false);
         const isSavingSettings = ref(false); // Loading state for saving settings
         const isReindexing = ref(false); // Loading state for reindexing
+        const isRenaming = ref(false); // Loading state for renaming
+        const isDeleting = ref(false); // Loading state for deleting
+        const isFetchingFiles = ref(false); // Loading state for fetching files
+        const isFetchingConfig = ref(false); // Loading state for fetching config
+        const isCheckingAdmin = ref(false); // Loading state for checking admin status
+        const isInitialLoading = ref(false); // Loading state for initial data fetching
 
         const settings = ref({
             knowledgeBaseId: "",
@@ -258,6 +264,7 @@ export default defineComponent({
         const fetchFiles = async () => {
             const baseId = route.params.base_id as string;
             if (!baseId) return;
+            isFetchingFiles.value = true;
             try {
                 const baseURL = import.meta.env.VITE_APP_BASE_URL;
                 const response: any = await getRequest(baseURL + `/v1/api/mark/knowledgebase/${baseId}`);
@@ -287,12 +294,15 @@ export default defineComponent({
             } catch (error) {
                 console.error(error);
                 ElMessage.error("获取文档列表时出错");
+            } finally {
+                isFetchingFiles.value = false;
             }
         };
 
         const get_kb_config = async () => {
             const baseId = route.params.base_id as string;
              if (!baseId) return;
+            isFetchingConfig.value = true;
             try {
                 const baseURL = import.meta.env.VITE_APP_BASE_URL;
                 const response: any = await getRequest(baseURL + `/v1/api/mark/knowledgebase/${baseId}/config`);
@@ -315,10 +325,13 @@ export default defineComponent({
                 console.error(error);
                 ElMessage.error("获取知识库配置时出错");
                  settings.value.knowledgeBaseId = baseId; // Ensure ID is set even on error
+            } finally {
+                isFetchingConfig.value = false;
             }
         };
 
         const checkIsAdmin = async () => {
+            isCheckingAdmin.value = true;
             try {
                 const baseURL = import.meta.env.VITE_APP_BASE_URL;
                 const response: any = await getRequest(baseURL + '/v1/api/mark/admin/me');
@@ -326,6 +339,8 @@ export default defineComponent({
             } catch (error) {
                 console.error('检查管理员状态时出错:', error);
                 isAdmin.value = false;
+            } finally {
+                isCheckingAdmin.value = false;
             }
         };
 
@@ -391,18 +406,32 @@ export default defineComponent({
                     confirmButtonText: '确定删除',
                     cancelButtonText: '取消',
                     type: 'warning',
-                    confirmButtonClass: 'el-button--danger'
+                    confirmButtonClass: 'el-button--danger',
+                    beforeClose: (action: string, instance: any, done: () => void) => {
+                        if (action === 'confirm') {
+                            if (isDeleting.value) return;
+                            instance.confirmButtonLoading = true;
+                            instance.confirmButtonText = '删除中...';
+                            deleteFile(docId).finally(() => {
+                                instance.confirmButtonLoading = false;
+                                done();
+                            });
+                        } else {
+                            done();
+                        }
+                    }
                 }
-            ).then(async () => {
-                await deleteFile(docId);
-            }).catch(() => {
-                ElMessage.info('已取消删除');
+            ).catch(() => {
+                if (!isDeleting.value) {
+                    ElMessage.info('已取消删除');
+                }
             });
         };
 
 
         const deleteFile = async (docId: string) => {
             const baseId = route.params.base_id as string;
+            isDeleting.value = true;
             try {
                 const baseURL = import.meta.env.VITE_APP_BASE_URL;
                 const response: any = await deleteRequest(baseURL + `/v1/api/mark/knowledgebase/${baseId}/doc/${docId}`);
@@ -415,6 +444,8 @@ export default defineComponent({
             } catch (error) {
                 console.error(error);
                 ElMessage.error("删除文件时出错");
+            } finally {
+                isDeleting.value = false;
             }
         };
 
@@ -441,6 +472,7 @@ export default defineComponent({
             renameFormRef.value?.validate(async (valid: boolean) => {
                 if (valid) {
                     const baseId = route.params.base_id as string;
+                    isRenaming.value = true;
                     try {
                         const baseURL = import.meta.env.VITE_APP_BASE_URL;
                         const response: any = await putRequest(baseURL + `/v1/api/mark/knowledgebase/${baseId}/doc/${currentDocId.value}/rename?new_name=${renameForm.value.newDocName}`, {});
@@ -454,6 +486,8 @@ export default defineComponent({
                     } catch (error) {
                         console.error(error);
                         ElMessage.error("重命名文件时出错");
+                    } finally {
+                        isRenaming.value = false;
                     }
                 } else {
                     console.log('Rename form validation failed');
@@ -559,10 +593,17 @@ export default defineComponent({
             }
         };
 
-        onMounted(() => {
-            fetchFiles();
-            get_kb_config();
-            checkIsAdmin();
+        onMounted(async () => {
+            isInitialLoading.value = true;
+            try {
+                await Promise.all([
+                    fetchFiles(),
+                    get_kb_config(),
+                    checkIsAdmin()
+                ]);
+            } finally {
+                isInitialLoading.value = false;
+            }
             // Set initial active menu based on route if needed (e.g., if linking directly to settings)
             // const currentPath = route.path;
             // if (currentPath.includes('/settings')) { // Adjust logic as needed
@@ -582,6 +623,12 @@ export default defineComponent({
             isAdmin,
             isSavingSettings,
             isReindexing,
+            isRenaming,
+            isDeleting,
+            isFetchingFiles,
+            isFetchingConfig,
+            isCheckingAdmin,
+            isInitialLoading,
 
             // Methods
             toggleSwitch,

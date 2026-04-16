@@ -1,7 +1,7 @@
 """
 用户管理部分的路由
 """
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Response, Request
 import hashlib
 import jwt
 import datetime
@@ -24,6 +24,23 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
 
 router = APIRouter()
 
+def set_access_token_cookie(response: Response, access_token: str):
+    response.set_cookie(
+        key="access_token",
+        value=f"Bearer {access_token}",
+        httponly=True,
+        secure=False,
+        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        path="/",
+        samesite="lax"
+    )
+
+def get_access_token_from_cookie(request: Request):
+    access_token = request.cookies.get("access_token")
+    if access_token and access_token.startswith("Bearer "):
+        return access_token[7:]
+    return None
+
 # 加密密码
 def get_password_hash(password):
     return pwd_context.hash(password)
@@ -43,7 +60,7 @@ def create_access_token(data: dict, expires_delta: datetime.timedelta = None):
     return encoded_jwt
 
 @router.post("/login", response_model=LoginResponse)
-async def login(loginRequest: LoginRequest):
+async def login(loginRequest: LoginRequest, response: Response):
     mysql_client = MysqlClient()
     try:
         username = loginRequest.username
@@ -74,12 +91,15 @@ async def login(loginRequest: LoginRequest):
             data={"sub": fetched_username}, expires_delta=access_token_expires
         )
 
+        # Set httpOnly cookie
+        set_access_token_cookie(response, access_token)
+
         return LoginResponse(code=200, data=AccessToken(access_token=access_token,token_type="bearer"), message="Login Successful")
     finally:
         mysql_client.db.close()
 
 @router.post("/signup", response_model=SignUpResponse)
-def signup(signupRequest: SignUpRequest):
+def signup(signupRequest: SignUpRequest, response: Response):
     mysql_client = MysqlClient()
     try:
         username = signupRequest.username
@@ -102,12 +122,15 @@ def signup(signupRequest: SignUpRequest):
             data={"sub": new_user.username}, expires_delta=access_token_expires
         )
 
+        # Set httpOnly cookie
+        set_access_token_cookie(response, access_token)
+
         return SignUpResponse(code=200, data=AccessToken(access_token=access_token,token_type="bearer"), message="Sign Up Successful")
     finally:
         mysql_client.db.close()
 
 @router.post("/signup_admin", response_model=SignUpResponse)
-def signup(signupRequest: SignUpAdminRequest):
+def signup(signupRequest: SignUpAdminRequest, response: Response):
     mysql_client = MysqlClient()
     try:
         username = signupRequest.username
@@ -132,6 +155,9 @@ def signup(signupRequest: SignUpAdminRequest):
         access_token = create_access_token(
             data={"sub": new_user.username}, expires_delta=access_token_expires
         )
+
+        # Set httpOnly cookie
+        set_access_token_cookie(response, access_token)
 
         return SignUpResponse(code=200, data=AccessToken(access_token=access_token,token_type="bearer"), message="Sign Up Successful")
     finally:

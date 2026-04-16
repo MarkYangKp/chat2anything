@@ -1,6 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '../views/HomeView.vue'
-import { getRequest } from '../utils/http'
 // import KnowledgeBaseManager from '../views/KnowledgeBaseManager/KnowledgeBaseManager.vue'
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -67,18 +66,13 @@ const whiteList = ['/login']
 
 // 定义检查管理员权限的函数
 async function checkAdminAccess(): Promise<boolean> {
-  const accessToken = localStorage.getItem('token')
-  if (!accessToken) return false
   const baseURL = import.meta.env.VITE_APP_BASE_URL;
   try {
     const response = await fetch(baseURL+'/v1/api/mark/account/me', {
       method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${accessToken}`
-      }
+      credentials: 'include'
     })
     if (response.ok) {
-      // const result = await response.json()
       return true
     }
   } catch (error) {
@@ -89,20 +83,15 @@ async function checkAdminAccess(): Promise<boolean> {
 
 // 定义检查是否是管理员的函数
 async function checkIsAdmin(): Promise<boolean> {
-  const accessToken = localStorage.getItem('token')
-  if (!accessToken) return false
   const baseURL = import.meta.env.VITE_APP_BASE_URL;
   try {
     const response = await fetch(baseURL+'/v1/api/mark/admin/me', {
       method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${accessToken}`
-      }
+      credentials: 'include'
     })
     if (response.ok) {
       return true
     }
-    // 403或其他错误表示不是管理员
   } catch (error) {
     console.error('Error verifying admin status:', error)
   }
