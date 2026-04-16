@@ -159,8 +159,8 @@
             </el-form>
             <template #footer>
                 <span class="dialog-footer">
-                    <el-button @click="renameDialogVisible = false">取消</el-button>
-                    <el-button type="primary" @click="confirmRename">确定</el-button>
+                    <el-button @click="renameDialogVisible = false" :disabled="isRenaming">取消</el-button>
+                    <el-button type="primary" @click="confirmRename" :loading="isRenaming">确定</el-button>
                 </span>
             </template>
         </el-dialog>
@@ -236,6 +236,8 @@ export default defineComponent({
         const isAdmin = ref(false);
         const isSavingSettings = ref(false); // Loading state for saving settings
         const isReindexing = ref(false); // Loading state for reindexing
+        const isRenaming = ref(false); // Loading state for renaming
+        const isDeleting = ref(false); // Loading state for deleting
 
         const settings = ref({
             knowledgeBaseId: "",
@@ -391,18 +393,32 @@ export default defineComponent({
                     confirmButtonText: '确定删除',
                     cancelButtonText: '取消',
                     type: 'warning',
-                    confirmButtonClass: 'el-button--danger'
+                    confirmButtonClass: 'el-button--danger',
+                    beforeClose: (action: string, instance: any, done: () => void) => {
+                        if (action === 'confirm') {
+                            if (isDeleting.value) return;
+                            instance.confirmButtonLoading = true;
+                            instance.confirmButtonText = '删除中...';
+                            deleteFile(docId).finally(() => {
+                                instance.confirmButtonLoading = false;
+                                done();
+                            });
+                        } else {
+                            done();
+                        }
+                    }
                 }
-            ).then(async () => {
-                await deleteFile(docId);
-            }).catch(() => {
-                ElMessage.info('已取消删除');
+            ).catch(() => {
+                if (!isDeleting.value) {
+                    ElMessage.info('已取消删除');
+                }
             });
         };
 
 
         const deleteFile = async (docId: string) => {
             const baseId = route.params.base_id as string;
+            isDeleting.value = true;
             try {
                 const baseURL = import.meta.env.VITE_APP_BASE_URL;
                 const response: any = await deleteRequest(baseURL + `/v1/api/mark/knowledgebase/${baseId}/doc/${docId}`);
@@ -415,6 +431,8 @@ export default defineComponent({
             } catch (error) {
                 console.error(error);
                 ElMessage.error("删除文件时出错");
+            } finally {
+                isDeleting.value = false;
             }
         };
 
@@ -441,6 +459,7 @@ export default defineComponent({
             renameFormRef.value?.validate(async (valid: boolean) => {
                 if (valid) {
                     const baseId = route.params.base_id as string;
+                    isRenaming.value = true;
                     try {
                         const baseURL = import.meta.env.VITE_APP_BASE_URL;
                         const response: any = await putRequest(baseURL + `/v1/api/mark/knowledgebase/${baseId}/doc/${currentDocId.value}/rename?new_name=${renameForm.value.newDocName}`, {});
@@ -454,6 +473,8 @@ export default defineComponent({
                     } catch (error) {
                         console.error(error);
                         ElMessage.error("重命名文件时出错");
+                    } finally {
+                        isRenaming.value = false;
                     }
                 } else {
                     console.log('Rename form validation failed');
@@ -582,6 +603,8 @@ export default defineComponent({
             isAdmin,
             isSavingSettings,
             isReindexing,
+            isRenaming,
+            isDeleting,
 
             // Methods
             toggleSwitch,

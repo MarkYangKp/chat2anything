@@ -1,6 +1,6 @@
 <template>
   <div class="msg-box">
-    <v-md-preview :text="message" class="msg_user"></v-md-preview>
+    <v-md-preview :text="sanitizedMessage" class="msg_user"></v-md-preview>
     <div class="avatar-box">
       <el-avatar class="avatar" shape="circle" size="100" fit="fit" :src="avatar_url" />
     </div>
@@ -8,8 +8,10 @@
 </template>
 
 <script lang="ts">
-import { defineComponent } from 'vue';
+import { defineComponent, computed } from 'vue';
 import type { PropType } from 'vue';
+import DOMPurify from 'dompurify';
+
 export default defineComponent({
     name: 'MessageItem_User',
     props: {
@@ -22,6 +24,15 @@ export default defineComponent({
             required: false
         }
     },
+    setup(props) {
+        const sanitizedMessage = computed(() => {
+            return DOMPurify.sanitize(props.message);
+        });
+
+        return {
+            sanitizedMessage
+        };
+    }
 });
 </script>
 

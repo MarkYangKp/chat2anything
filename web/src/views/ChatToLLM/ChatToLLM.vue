@@ -93,6 +93,24 @@ const message = ref<any>('');
 const currentConversationId = ref<any>('');
 let chatContent = ref<any>(null);
 const loading = ref<boolean>(false);
+const currentUserId = ref<string>('');
+
+// 获取当前用户信息
+async function getCurrentUser() {
+  const baseURL = import.meta.env.VITE_APP_BASE_URL;
+  try {
+    const response = await fetch(baseURL + '/v1/api/mark/account/me', {
+      method: 'GET',
+      credentials: 'include'
+    });
+    if (response.ok) {
+      const data = await response.json();
+      currentUserId.value = data;
+    }
+  } catch (error) {
+    console.error('Error getting current user:', error);
+  }
+}
 
 // 获取当前会话标题
 function getCurrentConversationTitle() {
@@ -140,17 +158,16 @@ async function sendMessage() {
   
   try {
     const baseURL = import.meta.env.VITE_APP_BASE_URL;
-    const token = localStorage.getItem('token') // 获取 token
     const response: any = await fetch(baseURL + '/v1/api/mark/chat/chat-message', {
       method: 'POST',
       headers: { 
-        'Content-Type': 'application/json',
-        'Authorization': token ? `Bearer ${token}` : '' // 添加 token 到请求头
+        'Content-Type': 'application/json'
       },
+      credentials: 'include',
       body: JSON.stringify({
         "conversation_id": currentConversationId.value.toString(),
         "message": tempValue,
-        "user_id": "mark",
+        "user_id": currentUserId.value,
         "streaming": true
       })
     });
@@ -197,7 +214,7 @@ function scrollToBottom() {
 
 async function getConversionsList() {
   const baseURL = import.meta.env.VITE_APP_BASE_URL;
-  const data = await getRequest<any>(baseURL + '/v1/api/mark/chat/chat-message/mark');
+  const data = await getRequest<any>(baseURL + '/v1/api/mark/chat/chat-message/' + currentUserId.value);
   conversionsList.value = data.data.reverse();
 
   if (conversionsList.value.length > 0) {
@@ -235,7 +252,7 @@ async function switchKnowledgeBase(knowledgeBaseId: string) {
   if (!currentConversationId.value) return;
   const baseURL = import.meta.env.VITE_APP_BASE_URL;
   const response: any = await postRequest<any>(baseURL+'/v1/api/mark/chat/knowledge_base', {
-    "user_id": "mark",
+    "user_id": currentUserId.value,
     "conversation_id": currentConversationId.value.toString(),
     "knowledge_base_id": knowledgeBaseId
   });
@@ -248,11 +265,10 @@ async function switchKnowledgeBase(knowledgeBaseId: string) {
 
 async function createConversation() {
   const knowledge_base_id = knowledgebaseList.value[0]?.id || '';
-  const user_id = "mark";
   const baseURL = import.meta.env.VITE_APP_BASE_URL;
   const data = await postRequest<any>(baseURL+'/v1/api/mark/chat/create-conversation', {
     "knowledge_base_id": knowledge_base_id,
-    "username": user_id
+    "username": currentUserId.value
   });
   
   // 设置当前对话ID
@@ -272,7 +288,8 @@ function updateConversationTitle(conversationId: string, newTitle: string) {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
+  await getCurrentUser();
   getConversionsList();
   scrollToBottom();
   getKnowledgeBaseList();

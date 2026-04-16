@@ -27,7 +27,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent } from 'vue';
+import { defineComponent, ref, onMounted } from 'vue';
 import type { PropType } from 'vue';
 import { getRequest, postRequest, deleteRequest } from '@/utils/http';
 import { ElMessageBox, ElMessage } from 'element-plus';
@@ -51,8 +51,27 @@ export default defineComponent({
             required: true,
         },
     },
-    methods: {
-        async deleteConversation() {
+    setup(props, { emit }) {
+        const currentUserId = ref<string>('');
+
+        // 获取当前用户信息
+        async function getCurrentUser() {
+            const baseURL = import.meta.env.VITE_APP_BASE_URL;
+            try {
+                const response = await fetch(baseURL + '/v1/api/mark/account/me', {
+                    method: 'GET',
+                    credentials: 'include'
+                });
+                if (response.ok) {
+                    const data = await response.json();
+                    currentUserId.value = data;
+                }
+            } catch (error) {
+                console.error('Error getting current user:', error);
+            }
+        }
+
+        async function deleteConversation() {
             try {
                 await ElMessageBox.confirm('确定要删除这个对话吗?', '提示', {
                     confirmButtonText: '删除',
@@ -61,7 +80,7 @@ export default defineComponent({
                     confirmButtonClass: 'el-button--danger'
                 });
                 const baseURL = import.meta.env.VITE_APP_BASE_URL;
-                const response: any = await deleteRequest(baseURL + `/v1/api/mark/chat/conversation/mark/${this.conversation_id.toString()}`);
+                const response: any = await deleteRequest(baseURL + `/v1/api/mark/chat/conversation/${currentUserId.value}/${props.conversation_id.toString()}`);
                 console.log(response.code);
                 if (response.code === 200) {
                     ElMessage.success({
@@ -69,7 +88,7 @@ export default defineComponent({
                         duration: 2000,
                         showClose: true
                     });
-                    this.$emit('refreshList'); 
+                    emit('refreshList'); 
                 } else {
                     ElMessage.error('删除失败');
                 }
@@ -79,9 +98,9 @@ export default defineComponent({
                     ElMessage.error('删除失败');
                 }
             }
-        },
+        }
 
-        async renameConversation() {
+        async function renameConversation() {
             const newName = await ElMessageBox.prompt('输入新的对话名称', '重命名', {
                 confirmButtonText: '确定',
                 cancelButtonText: '取消',
@@ -93,9 +112,9 @@ export default defineComponent({
             if (newName && newName.value) {
                 const baseURL = import.meta.env.VITE_APP_BASE_URL;
                 const response: any = await postRequest(baseURL+'/v1/api/mark/chat/conversation-rename/', {
-                    conversation_id: this.conversation_id.toString(),
+                    conversation_id: props.conversation_id.toString(),
                     new_name: newName.value.trim(),
-                    user_id: 'mark',
+                    user_id: currentUserId.value,
                 });
                 if (response.code === 200) {
                     ElMessage.success({
@@ -103,12 +122,21 @@ export default defineComponent({
                         duration: 2000,
                         showClose: true
                     });
-                    this.$emit('updateTitle', response.data.conversation_name);
+                    emit('updateTitle', response.data.conversation_name);
                 } else {
                     ElMessage.error('重命名失败');
                 }
             }
-        },
+        }
+
+        onMounted(async () => {
+            await getCurrentUser();
+        });
+
+        return {
+            deleteConversation,
+            renameConversation
+        };
     },
 });
 </script>
