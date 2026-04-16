@@ -23,14 +23,14 @@
     <div v-if="hasRetrievedDocs" class="retriever-box">
         <div class="retriever-header" @click="toggleDocsContent">
             <el-icon><Document /></el-icon>
-            <span>信息来源 ({{ retrievedDocs.length }})</span>
+            <span>信息来源 ({{ sanitizedRetrievedDocs.length }})</span>
             <el-icon class="toggle-icon" :class="{'is-active': showDocsContent}">
                 <ArrowDown />
             </el-icon>
         </div>
         <div v-show="showDocsContent" class="retriever-content">
             <el-collapse accordion>
-                <el-collapse-item v-for="(doc, index) in retrievedDocs" 
+                <el-collapse-item v-for="(doc, index) in sanitizedRetrievedDocs" 
                                  :key="index" 
                                  :title="doc.knowledge_doc_name"
                                  :name="index">
@@ -47,6 +47,7 @@
 import { defineComponent, computed, ref } from 'vue';
 import type { PropType } from 'vue';
 import { Cpu, ArrowDown, Document } from '@element-plus/icons-vue';
+import DOMPurify from 'dompurify';
 
 export default defineComponent({
     name: 'MessageItem_Assistant',
@@ -83,27 +84,35 @@ export default defineComponent({
             return props.retrievedDocs && props.retrievedDocs.length > 0;
         });
 
+        const sanitizedRetrievedDocs = computed(() => {
+            if (!props.retrievedDocs) return [];
+            return props.retrievedDocs.map(doc => ({
+                ...doc,
+                content: DOMPurify.sanitize(doc.content)
+            }));
+        });
+
         const thinkContent = computed(() => {
             if (!hasThinkContent.value) return '';
             
             // 检查是否有 THINKING: 格式
             const thinkingMatch = props.message.match(/THINKING:([\s\S]*?)(?=ANSWER:|$)/);
-            if (thinkingMatch) return thinkingMatch[1].trim();
+            if (thinkingMatch) return DOMPurify.sanitize(thinkingMatch[1].trim());
             
             // 检查是否有 <think></think> 格式
             const thinkTagMatch = props.message.match(/<think>([\s\S]*?)<\/think>/);
-            return thinkTagMatch ? thinkTagMatch[1].trim() : '';
+            return thinkTagMatch ? DOMPurify.sanitize(thinkTagMatch[1].trim()) : '';
         });
 
         const answerContent = computed(() => {
-            if (!hasThinkContent.value) return props.message;
+            if (!hasThinkContent.value) return DOMPurify.sanitize(props.message);
             
             let processedMessage = props.message;
             
             // 处理 THINKING: 和 ANSWER: 格式
             if (processedMessage.includes('THINKING:')) {
                 const answerMatch = processedMessage.match(/ANSWER:([\s\S]*)/);
-                return answerMatch ? answerMatch[1].trim() : '';
+                return answerMatch ? DOMPurify.sanitize(answerMatch[1].trim()) : '';
             }
             
             // 处理 <think></think> 格式，移除标签及其内容
@@ -111,7 +120,7 @@ export default defineComponent({
             processedMessage = processedMessage.replace(/<think>[\s\S]*?<\/think>/g, '');
             
             // 去除可能的前后空白
-            return processedMessage.trim();
+            return DOMPurify.sanitize(processedMessage.trim());
         });
 
         const toggleThinkContent = () => {
@@ -129,6 +138,7 @@ export default defineComponent({
             showThinkContent,
             toggleThinkContent,
             hasRetrievedDocs,
+            sanitizedRetrievedDocs,
             showDocsContent,
             toggleDocsContent
         };

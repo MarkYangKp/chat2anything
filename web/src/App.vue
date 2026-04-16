@@ -10,19 +10,11 @@ const route = useRoute()
 
 // 检查用户是否为管理员
 async function checkIsAdmin() {
-  const token = localStorage.getItem('token')
-  if (!token) {
-    isAdmin.value = false
-    return
-  }
-  
   const baseURL = import.meta.env.VITE_APP_BASE_URL
   try {
     const response = await fetch(`${baseURL}/v1/api/mark/admin/me`, {
       method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${token}`
-      }
+      credentials: 'include'
     })
     
     isAdmin.value = response.ok

@@ -1,6 +1,6 @@
 import os
 import uuid
-from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi import FastAPI, Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from config.config_info import settings
 import jwt
@@ -19,7 +19,17 @@ SECRET_KEY = settings.SECRET_KEY
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token", auto_error=False)
+
+def get_token_from_request(request: Request, token: str = Depends(oauth2_scheme)):
+    if token:
+        return token
+    
+    access_token_cookie = request.cookies.get("access_token")
+    if access_token_cookie and access_token_cookie.startswith("Bearer "):
+        return access_token_cookie[7:]
+    
+    return None
 
 def generate_unique_filename(original_filename):
     # 获取文件扩展名
@@ -30,12 +40,17 @@ def generate_unique_filename(original_filename):
     unique_filename = f"{unique_id}{extension}"
     return unique_filename
 
-async def get_current_user(token: str = Depends(oauth2_scheme)):
+async def get_current_user(request: Request, token: str = Depends(oauth2_scheme)):
     credentials_exception = HTTPException(
         status_code=401, detail="Could not validate credentials", headers={"WWW-Authenticate": "Bearer"},
     )
+    
+    actual_token = get_token_from_request(request, token)
+    if not actual_token:
+        raise credentials_exception
+    
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(actual_token, SECRET_KEY, algorithms=[ALGORITHM])
         username: str = payload.get("sub")
         if username is None:
             raise credentials_exception
@@ -50,12 +65,17 @@ async def get_current_user(token: str = Depends(oauth2_scheme)):
 
     return username
 
-async def get_is_admin(token: str = Depends(oauth2_scheme)):
+async def get_is_admin(request: Request, token: str = Depends(oauth2_scheme)):
     credentials_exception = HTTPException(
         status_code=401, detail="Could not validate credentials", headers={"WWW-Authenticate": "Bearer"},
     )
+    
+    actual_token = get_token_from_request(request, token)
+    if not actual_token:
+        raise credentials_exception
+    
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(actual_token, SECRET_KEY, algorithms=[ALGORITHM])
         username: str = payload.get("sub")
         if username is None:
             raise credentials_exception
