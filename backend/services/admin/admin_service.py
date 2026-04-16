@@ -279,7 +279,7 @@ class AdminService:
             current_user = mysql_client.db.query(UserInfo).filter(
                 UserInfo.username == username
             ).first()
-            if current_user.is_admin:
+            if current_user and current_user.is_admin:
                 return []
             else:
                 # 获取用户知识库
@@ -334,7 +334,7 @@ class AdminService:
             current_user = mysql_client.db.query(UserInfo).filter(
                 UserInfo.username == username
             ).first()
-            if current_user.is_admin:
+            if current_user and current_user.is_admin:
                 return []
             else:
                 # 获取知识库文档
@@ -367,7 +367,7 @@ class AdminService:
             UserInfo.username == username
         ).first()
             
-        if user.is_admin == True and username_s != 'admin': 
+        if user and user.is_admin == True and username_s != 'admin': 
             return False
         
         # 删除对话
@@ -375,6 +375,9 @@ class AdminService:
             Conversation.username == username,
             Conversation.id == conversation_id
         ).first()
+        
+        if not conversation:
+            return False
         
         conversation.delete_sign = True
         
@@ -392,13 +395,16 @@ class AdminService:
         user = mysql_client.db.query(UserInfo).filter(
             UserInfo.username == username
         ).first()
-        if user.is_admin == True and username_s != 'admin':
+        if user and user.is_admin == True and username_s != 'admin':
             return False
         # 删除知识库
         knowledge_base = mysql_client.db.query(KnowledgeBase).filter(
             KnowledgeBase.created_by == username,
             KnowledgeBase.knowledgeBaseId == knowledge_base_id
         ).first()
+        
+        if not knowledge_base:
+            return False
         
         knowledge_base.delete_sign = True
         
@@ -454,6 +460,8 @@ class AdminService:
         user = mysql_client.db.query(UserInfo).filter(
             UserInfo.username == username
         ).first()
+        if not user:
+            return False
         user.is_admin = True
         mysql_client.db.commit()
         return True
@@ -465,12 +473,13 @@ class AdminService:
         user = mysql_client.db.query(UserInfo).filter(
             UserInfo.username == username
         ).first()
+        
+        if not user:
+            return False
+        
         if user.username == 'admin' and username_s != 'admin':
             return False
-        # 撤销用户管理员权限
-        user = mysql_client.db.query(UserInfo).filter(
-            UserInfo.username == username
-        ).first()
+        
         if user.username == 'admin':
             return False
         
