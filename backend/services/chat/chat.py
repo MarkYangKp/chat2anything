@@ -16,12 +16,25 @@ class Chat:
     def __init__(self, conversation_id,user_id,rag:RAG_Pipeline):
         self.conversation_id = conversation_id
         self.user_id = user_id
-        self.mysql_session = MysqlClient().SessionLocal()
+        self.mysql_client = MysqlClient()
+        self.mysql_session = self.mysql_client.db
         self.rag:RAG_Pipeline  = rag
         self.default_llm_config = GetDeafultLLM_Chat()
         self.default_embedding_config = GetDefaultEmbedding()
+    
+    def __enter__(self):
+        return self
+    
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.close()
+        return False
+    
+    def close(self):
+        if hasattr(self, 'mysql_client') and self.mysql_client:
+            self.mysql_client.close()
+    
     def __del__(self):
-        self.mysql_session.close()
+        self.close()
     #创建对话
     def create_conversation(self,knowledgeBaseId:str,username)->Conversation:
         try:

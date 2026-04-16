@@ -16,6 +16,9 @@ from concurrent.futures import ThreadPoolExecutor
 router = APIRouter()
 executor = ThreadPoolExecutor(max_workers=5)
 
+def shutdown_executor():
+    executor.shutdown(wait=True)
+
 @router.post("/",tags=["创建知识库"],response_model=GenericResponse)
 async def create(createBaseRequest:CreateBaseRequest,username: str = Depends(get_current_user)):
     kb = KBase()
@@ -64,10 +67,10 @@ async def upload(
     ):
     
     # 检查知识库是否是属于用户的
-    mysql_client = MysqlClient()
-    kb = mysql_client.db.query(KnowledgeBase).filter(KnowledgeBase.knowledgeBaseId == base_id,KnowledgeBase.created_by==username).first()
-    if kb == None:
-        return GenericResponse(message="知识库不存在",code=400,data=[])
+    with MysqlClient() as mysql_client:
+        kb = mysql_client.db.query(KnowledgeBase).filter(KnowledgeBase.knowledgeBaseId == base_id,KnowledgeBase.created_by==username).first()
+        if kb == None:
+            return GenericResponse(message="知识库不存在",code=400,data=[])
     
     print("uploading file")
     if file == None:

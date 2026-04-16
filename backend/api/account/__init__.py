@@ -44,8 +44,7 @@ def create_access_token(data: dict, expires_delta: datetime.timedelta = None):
 
 @router.post("/login", response_model=LoginResponse)
 async def login(loginRequest: LoginRequest):
-    mysql_client = MysqlClient()
-    try:
+    with MysqlClient() as mysql_client:
         username = loginRequest.username
         password = loginRequest.password
 
@@ -75,13 +74,10 @@ async def login(loginRequest: LoginRequest):
         )
 
         return LoginResponse(code=200, data=AccessToken(access_token=access_token,token_type="bearer"), message="Login Successful")
-    finally:
-        mysql_client.db.close()
 
 @router.post("/signup", response_model=SignUpResponse)
 def signup(signupRequest: SignUpRequest):
-    mysql_client = MysqlClient()
-    try:
+    with MysqlClient() as mysql_client:
         username = signupRequest.username
         password = signupRequest.password
         
@@ -103,13 +99,10 @@ def signup(signupRequest: SignUpRequest):
         )
 
         return SignUpResponse(code=200, data=AccessToken(access_token=access_token,token_type="bearer"), message="Sign Up Successful")
-    finally:
-        mysql_client.db.close()
 
 @router.post("/signup_admin", response_model=SignUpResponse)
 def signup(signupRequest: SignUpAdminRequest):
-    mysql_client = MysqlClient()
-    try:
+    with MysqlClient() as mysql_client:
         username = signupRequest.username
         password = signupRequest.password
         admin_key = signupRequest.admin_key
@@ -134,8 +127,6 @@ def signup(signupRequest: SignUpAdminRequest):
         )
 
         return SignUpResponse(code=200, data=AccessToken(access_token=access_token,token_type="bearer"), message="Sign Up Successful")
-    finally:
-        mysql_client.db.close()
 
 # 获取当前用户信息
 @router.get("/me")
