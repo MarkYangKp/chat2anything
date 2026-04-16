@@ -23,8 +23,22 @@ class MysqlClient:
         self.engine = create_engine(database_url)
         self.SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=self.engine,expire_on_commit=False)
         self.db = self.SessionLocal()
+    
+    def __enter__(self):
+        return self
+    
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.close()
+        return False
+    
+    def close(self):
+        if hasattr(self, 'db') and self.db:
+            self.db.close()
+        if hasattr(self, 'engine') and self.engine:
+            self.engine.dispose()
+    
     def __del__(self):
-        self.db.close()
+        self.close()
     
 #     def GetConversationsList(self)->ConversationsList:
 #         # if session is None:

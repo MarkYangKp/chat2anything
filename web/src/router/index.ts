@@ -37,7 +37,7 @@ const router = createRouter({
     },
     {
       path:"/admin/models",
-      name:"admin_user",
+      name:"admin_models",
       component: () => import('../views/Account/AdminModelView.vue')
     },
     {
