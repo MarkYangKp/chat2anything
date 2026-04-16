@@ -22,7 +22,61 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import wraps
 from core.utils.utils import GetDeafultLLM_Chat,GetDefaultEmbedding
 
-ALLOWED_EXTENSIONS = {'txt', 'pdf', 'png', 'jpg', 'jpeg', 'docx','doc','md','excel','xlsx','xls'}
+ALLOWED_EXTENSIONS = {'txt', 'pdf', 'png', 'jpg', 'jpeg', 'docx','doc','md','excel','xlsx','xls', 'html', 'csv', 'bin', 'py'}
+
+FILE_SIGNATURES = {
+    b'%PDF-': 'pdf',
+    b'\x89PNG\r\n\x1a\n': 'png',
+    b'\xff\xd8\xff': 'jpg',
+    b'\xff\xd8\xff\xe0': 'jpg',
+    b'\xff\xd8\xff\xe1': 'jpg',
+    b'PK\x03\x04': 'docx',
+    b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1': 'doc',
+}
+
+def get_file_type_from_signature(file_bytes: bytes) -> Optional[str]:
+    for signature, file_type in FILE_SIGNATURES.items():
+        if file_bytes.startswith(signature):
+            return file_type
+    return None
+
+def validate_file_type(file: UploadFile, file_bytes: bytes) -> bool:
+    filename = file.filename.lower() if file.filename else ''
+    extension = filename.split('.')[-1] if '.' in filename else ''
+    
+    if extension in ['txt', 'md', 'csv', 'html', 'py', 'bin']:
+        return True
+    
+    detected_type = get_file_type_from_signature(file_bytes)
+    
+    if detected_type is None:
+        return False
+    
+    extension_to_type = {
+        'pdf': 'pdf',
+        'png': 'png',
+        'jpg': 'jpg',
+        'jpeg': 'jpg',
+        'docx': 'docx',
+        'doc': 'doc',
+        'xlsx': 'docx',
+        'xls': 'doc',
+        'excel': 'docx',
+    }
+    
+    expected_type = extension_to_type.get(extension)
+    
+    if expected_type is None:
+        return False
+    
+    if detected_type == expected_type:
+        return True
+    
+    if (detected_type == 'docx' and expected_type in ['docx', 'doc']) or \
+       (detected_type == 'doc' and expected_type in ['docx', 'doc']):
+        return True
+    
+    return False
 
 def check_kb_owner_decorator(method: Callable):
     """
@@ -164,18 +218,24 @@ class KBase(MysqlClient):
         
         for file in files:
             doc_name = file.filename
-            extension = file.filename.split('.')[-1]
+            extension = file.filename.split('.')[-1].lower() if '.' in file.filename else ''
             if extension not in ALLOWED_EXTENSIONS:
                 raise HTTPException(status_code=400, detail=f"Invalid file extension: {extension}")
 
+            # 异步读取文件内容
+            contents = await file.read()
+            
+            # 验证实际文件类型
+            if not validate_file_type(file, contents):
+                raise HTTPException(status_code=400, detail=f"File type mismatch: expected {extension} file but got different content type")
+
             create_time = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime())
-            doc_size = file.size
+            doc_size = file.size if file.size else len(contents)
             save_id = str(uuid.uuid4())
             doc_newname = f'{save_id}.{extension}'
             save_path = Path(save_path_p) / doc_newname
 
             # 异步保存文件到本地
-            contents = await file.read()
             async with aiofiles.open(save_path, "wb") as buffer:
                 await buffer.write(contents)
                 

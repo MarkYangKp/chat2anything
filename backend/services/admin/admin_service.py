@@ -164,10 +164,10 @@ class AdminService:
         return user_details
 
     # 更新用户状态
-    def update_user_status(self, username: str, status: str, username_s: str) -> bool:
+    def update_user_status(self, target_username: str, status: str, username_s: str) -> bool:
         mysql_client = MysqlClient()
         user = mysql_client.db.query(UserInfo).filter(
-            UserInfo.username == username
+            UserInfo.username == target_username
         ).first()
 
         if not user:
